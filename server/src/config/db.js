@@ -1,15 +1,18 @@
-import { Sequelize } from "sequelize";
-import dotenv from "dotenv";
-dotenv.config();
+import mysql from "mysql2/promise";
+import { env } from "./env.js";
 
-export const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASS,
-  {
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    dialect: "mysql",
-    logging: false,
-  }
-);
+// Connection pool: koneksi dipakai ulang, aman saat banyak siswa mengakses bersamaan.
+export const pool = mysql.createPool({
+  ...env.db,
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  charset: "utf8mb4",
+  timezone: "Z", // waktu dibaca dan dikirim sebagai UTC
+});
+
+// Samakan zona waktu sesi MySQL ke UTC supaya kolom TIMESTAMP konsisten
+// (XAMPP di Windows biasanya memakai zona waktu komputer).
+pool.pool.on("connection", (connection) => {
+  connection.query("SET time_zone = '+00:00'");
+});
