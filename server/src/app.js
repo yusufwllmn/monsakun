@@ -14,6 +14,7 @@ app.use(helmet());
 app.use(cors({ origin: env.corsOrigins }));
 app.use(express.json({ limit: "20kb" }));
 
+app.get("/", (req, res) => res.json({ app: "Monsakun API", status: "ok" }));
 app.use("/api", routes);
 
 app.use(notFound);

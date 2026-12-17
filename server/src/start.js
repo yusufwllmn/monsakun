@@ -1,3 +1,5 @@
+// Server LOKAL (npm run dev / npm start). Di Vercel file ini tidak dipakai:
+// Vercel menjalankan `export default app` dari src/app.js sebagai serverless function.
 import app from "./app.js";
 import { env } from "./config/env.js";
 import { pool } from "./config/db.js";
@@ -8,10 +10,10 @@ const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const start = async () => {
   try {
     await pool.query("SELECT 1");
-    console.log("MySQL terhubung");
+    console.log("Database terhubung");
   } catch (err) {
     console.error("Gagal konek database:", err.message);
-    console.error("Pastikan MySQL di XAMPP menyala dan isi server/.env sudah benar.");
+    console.error("Periksa DATABASE_URL di server/.env (password, host pooler, dan DB_SSL).");
     process.exit(1);
   }
 

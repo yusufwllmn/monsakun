@@ -1,21 +1,23 @@
 {
+  "engines": { "node": "26.x" },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.7.5",
-    "helmet": "^8.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^8.3.1",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.26.1",
-    "sequelize": "^6.37.8"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
   },
   "type": "module",
   "scripts": {
-    "dev": "nodemon src/index.js",
-    "start": "node src/index.js"
+    "dev": "nodemon src/start.js",
+    "start": "node src/start.js",
+    "check:seed": "node scripts/checkSeed.js",
+    "seed:teacher": "node scripts/seedTeacher.js"
   }
 }
