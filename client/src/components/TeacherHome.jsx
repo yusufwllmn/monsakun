@@ -1,19 +1,99 @@
-import { useState } from "react";
-import { LogOut } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { LogOut, Eye, EyeOff } from "lucide-react";
 import Leaderboard from "./Leaderboard";
+import {
+  adminListPackages,
+  adminUpdatePackage,
+  adminDeletePackage,
+  getLeaderboard,
+  ApiError,
+} from "../lib/monsakunApi";
 
 export default function TeacherHome({
   teacherName,
-  paketGuru,
-  leaderboard,
   onCreateNew,
   onEditPaket,
   onLogout,
 }) {
-  const [selectedKelas, setSelectedKelas] = useState("Kelas 4");
-  const daftarKelas = ["Kelas 4", "Kelas 5", "Kelas 6"];
+  const [selectedGrade, setSelectedGrade] = useState(4);
+  const [packages, setPackages] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const filteredPaket = paketGuru.filter((p) => p.kelas === selectedKelas);
+  const [selectedLbPkgId, setSelectedLbPkgId] = useState("");
+  const [leaderboardData, setLeaderboardData] = useState([]);
+  const [loadingLb, setLoadingLb] = useState(false);
+
+  const loadPackages = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await adminListPackages({ grade: selectedGrade });
+      const list = res.data || [];
+      setPackages(list);
+      setSelectedLbPkgId((prev) =>
+        list.some((p) => String(p.package_id) === prev)
+          ? prev
+          : list.length > 0
+          ? String(list[0].package_id)
+          : ""
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        return;
+      }
+      setErrorMsg(err.message || "Gagal memuat daftar paket.");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedGrade, onLogout]);
+
+  useEffect(() => {
+    loadPackages();
+  }, [loadPackages]);
+
+  useEffect(() => {
+    if (!selectedLbPkgId) {
+      setLeaderboardData([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingLb(true);
+
+    getLeaderboard({ packageId: Number(selectedLbPkgId), limit: 5 })
+      .then((res) => {
+        if (!cancelled) setLeaderboardData(res.leaderboard || []);
+      })
+      .catch(() => {
+        if (!cancelled) setLeaderboardData([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingLb(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLbPkgId]);
+
+  const handleToggleActive = async (pkg) => {
+    setErrorMsg("");
+    try {
+      if (pkg.is_active) {
+        await adminDeletePackage(pkg.package_id);
+      } else {
+        await adminUpdatePackage(pkg.package_id, { is_active: true });
+      }
+      await loadPackages();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        return;
+      }
+      setErrorMsg(err.message || "Gagal mengubah status paket.");
+    }
+  };
 
   return (
     <div
@@ -23,7 +103,6 @@ export default function TeacherHome({
       }}
     >
       <div className="min-h-screen bg-slate-900/45 backdrop-blur-xs pb-12">
-        {/* Header Putih Atas */}
         <header className="bg-white rounded-b-3xl shadow-lg px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 sm:gap-8">
             <h1 className="text-2xl sm:text-3xl font-black tracking-wide select-none">
@@ -44,21 +123,22 @@ export default function TeacherHome({
           </button>
         </header>
 
-        {/* Konten Utama */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Kolom Kiri: Leaderboard */}
           <div className="lg:col-span-3">
-            <Leaderboard data={leaderboard} />
+            <Leaderboard
+              data={leaderboardData}
+              packages={packages}
+              selectedPackageId={selectedLbPkgId}
+              onSelectPackage={setSelectedLbPkgId}
+              loading={loadingLb}
+            />
           </div>
 
-          {/* Kolom Kanan: Paket Soal Saya */}
           <div className="lg:col-span-9 space-y-5">
-            {/* Banner Kuning */}
             <div className="bg-[#FACC15] text-slate-900 font-extrabold text-xl sm:text-2xl text-center py-3.5 px-6 rounded-2xl shadow-md">
               Paket Soal Saya
             </div>
 
-            {/* Tombol Hijau Buat Paket Baru */}
             <div className="flex justify-center">
               <button
                 onClick={onCreateNew}
@@ -68,65 +148,99 @@ export default function TeacherHome({
               </button>
             </div>
 
-            {/* Tab Filter Kelas */}
             <div className="grid grid-cols-3 gap-3 pt-1">
-              {daftarKelas.map((kls) => (
+              {[4, 5, 6].map((grade) => (
                 <button
-                  key={kls}
-                  onClick={() => setSelectedKelas(kls)}
+                  key={grade}
+                  onClick={() => setSelectedGrade(grade)}
                   className={`py-2 rounded-full text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                    selectedKelas === kls
+                    selectedGrade === grade
                       ? "bg-[#FACC15] text-slate-900 ring-3 ring-white shadow-md"
                       : "bg-[#FACC15]/80 text-slate-800 hover:bg-[#FACC15]"
                   }`}
                 >
-                  {kls}
+                  Kelas {grade}
                 </button>
               ))}
             </div>
 
-            {/* Grid Daftar Paket Soal */}
-            {filteredPaket.length === 0 ? (
+            {errorMsg && (
+              <div className="bg-red-50 border border-red-300 text-red-700 text-xs sm:text-sm font-bold px-4 py-3 rounded-2xl text-center">
+                {errorMsg}
+              </div>
+            )}
+
+            {loading ? (
+              <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
+                <p className="text-slate-500 font-bold">Memuat paket...</p>
+              </div>
+            ) : packages.length === 0 ? (
               <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
                 <p className="text-slate-600 font-bold">
-                  Belum ada paket soal untuk {selectedKelas}. Klik{" "}
+                  Belum ada paket soal untuk Kelas {selectedGrade}. Klik{" "}
                   <span className="text-green-600">Buat Paket Baru!</span> untuk
                   menambahkan.
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {filteredPaket.map((paket) => (
+                {packages.map((paket) => (
                   <div
-                    key={paket.id}
+                    key={paket.package_id}
                     className="bg-white rounded-3xl p-5 shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
                   >
                     <div>
-                      <span
-                        className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold mb-3 ${
-                          paket.level === 1
-                            ? "bg-[#4ADE80] text-slate-900"
-                            : paket.level === 2
-                            ? "bg-[#3B82F6] text-white"
-                            : "bg-[#EF4444] text-white"
-                        }`}
-                      >
-                        Level {paket.level}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span
+                          className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold ${
+                            paket.stage_level === 1
+                              ? "bg-[#4ADE80] text-slate-900"
+                              : paket.stage_level === 2
+                              ? "bg-[#3B82F6] text-white"
+                              : "bg-[#EF4444] text-white"
+                          }`}
+                        >
+                          Level {paket.stage_level}
+                        </span>
+                        <span
+                          className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                            paket.is_active
+                              ? "bg-green-100 text-green-700"
+                              : "bg-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {paket.is_active ? "Terbit" : "Draf"}
+                        </span>
+                      </div>
+
                       <h3 className="text-lg font-extrabold text-slate-800">
-                        {paket.judul}
+                        {paket.title}
                       </h3>
-                      <p className="text-sm font-semibold text-slate-600 mt-1 mb-5">
-                        {paket.daftarSoal.length} Soal
+                      <p className="text-xs font-semibold text-slate-500 mt-1 mb-5">
+                        {paket.total_questions} Soal aktif •{" "}
+                        {paket.completed_sessions} sesi selesai
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => onEditPaket(paket)}
-                      className="w-full bg-[#6EE7B7] hover:bg-[#4ADE80] text-slate-900 font-extrabold text-sm py-2 rounded-full shadow-[0_4px_0_#10B981] active:translate-y-[2px] active:shadow-[0_2px_0_#10B981] transition-all cursor-pointer"
-                    >
-                      Edit!
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => onEditPaket(paket)}
+                        className="flex-1 bg-[#6EE7B7] hover:bg-[#4ADE80] text-slate-900 font-extrabold text-sm py-2 rounded-full shadow-[0_4px_0_#10B981] active:translate-y-[2px] active:shadow-[0_2px_0_#10B981] transition-all cursor-pointer"
+                      >
+                        Edit!
+                      </button>
+                      <button
+                        onClick={() => handleToggleActive(paket)}
+                        title={paket.is_active ? "Sembunyikan" : "Terbitkan"}
+                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 rounded-full transition cursor-pointer"
+                      >
+                        {paket.is_active ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -2,74 +2,49 @@ import { useState, useEffect } from "react";
 import { LogOut } from "lucide-react";
 import Leaderboard from "./Leaderboard";
 import {
-  fetchQuestions,
-  fetchLeaderboard,
-  startGameSession,
-} from "../services/api";
-
-const PAKET_META = [
-  {
-    level: 1,
-    judul: "Paket Pemula",
-    deskripsi:
-      "Belajar menyusun soal cerita penjumlahan dan pengurangan dengan 5 kartu.",
-  },
-  {
-    level: 2,
-    judul: "Paket Seru",
-    deskripsi:
-      "Tantangan menyusun cerita perbandingan dan selisih benda dengan 6 kartu.",
-  },
-  {
-    level: 3,
-    judul: "Paket Juara",
-    deskripsi:
-      "Asah logika dengan soal cerita teka-teki dan 8 kartu pilihan. Siap jadi juara?",
-  },
-];
+  getPackages,
+  getLeaderboard,
+  startSession,
+} from "../lib/monsakunApi";
 
 export default function StudentHome({
   studentName,
-  paketGuru,
+  classLabel,
   onStartSession,
-  onStartLocalPaket,
   onLogout,
 }) {
   const [selectedGrade, setSelectedGrade] = useState(4); // 4 | 5 | 6
-  const [leaderboardLevel, setLeaderboardLevel] = useState(1);
+  const [packages, setPackages] = useState([]);
+  const [loadingPackages, setLoadingPackages] = useState(false);
+
+  const [selectedLbPkgId, setSelectedLbPkgId] = useState("");
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
 
-  const [questionsByLevel, setQuestionsByLevel] = useState({
-    1: [],
-    2: [],
-    3: [],
-  });
-  const [loadingQuestions, setLoadingQuestions] = useState(false);
-  const [startingLevel, setStartingLevel] = useState(null);
+  const [startingPkgId, setStartingPkgId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Ambil soal dari backend untuk Kelas 4/5/6 (Level 1, 2, 3)
+  // Ambil daftar paket aktif berdasarkan kelas
   useEffect(() => {
     let cancelled = false;
-    setLoadingQuestions(true);
+    setLoadingPackages(true);
     setErrorMsg("");
 
-    Promise.all([
-      fetchQuestions(selectedGrade, 1).catch(() => ({ data: [] })),
-      fetchQuestions(selectedGrade, 2).catch(() => ({ data: [] })),
-      fetchQuestions(selectedGrade, 3).catch(() => ({ data: [] })),
-    ])
-      .then(([res1, res2, res3]) => {
+    getPackages({ grade: selectedGrade })
+      .then((res) => {
         if (cancelled) return;
-        setQuestionsByLevel({
-          1: res1.data || [],
-          2: res2.data || [],
-          3: res3.data || [],
-        });
+        const list = res.data || [];
+        setPackages(list);
+        setSelectedLbPkgId(list.length > 0 ? String(list[0].package_id) : "");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPackages([]);
+        setSelectedLbPkgId("");
+        setErrorMsg(err.message || "Gagal memuat paket soal.");
       })
       .finally(() => {
-        if (!cancelled) setLoadingQuestions(false);
+        if (!cancelled) setLoadingPackages(false);
       });
 
     return () => {
@@ -77,12 +52,17 @@ export default function StudentHome({
     };
   }, [selectedGrade]);
 
-  // Ambil leaderboard dari backend sesuai kelas & level terpilih
+  // Ambil leaderboard berdasarkan package_id terpilih
   useEffect(() => {
+    if (!selectedLbPkgId) {
+      setLeaderboardData([]);
+      return;
+    }
+
     let cancelled = false;
     setLoadingLeaderboard(true);
 
-    fetchLeaderboard(selectedGrade, leaderboardLevel, 5)
+    getLeaderboard({ packageId: Number(selectedLbPkgId), limit: 5 })
       .then((res) => {
         if (!cancelled) setLeaderboardData(res.leaderboard || []);
       })
@@ -96,46 +76,30 @@ export default function StudentHome({
     return () => {
       cancelled = true;
     };
-  }, [selectedGrade, leaderboardLevel]);
+  }, [selectedLbPkgId]);
 
-  const handlePlayBackendLevel = async (meta) => {
+  const handlePlayPackage = async (pkg) => {
     setErrorMsg("");
-    setStartingLevel(meta.level);
+    setStartingPkgId(pkg.package_id);
     try {
-      const [sessionRes, questionsRes] = await Promise.all([
-        startGameSession({
-          studentName,
-          classLabel: `Kelas ${selectedGrade}`,
-          gradeLevel: selectedGrade,
-          stageLevel: meta.level,
-        }),
-        questionsByLevel[meta.level]?.length > 0
-          ? Promise.resolve({ data: questionsByLevel[meta.level] })
-          : fetchQuestions(selectedGrade, meta.level),
-      ]);
+      const session = await startSession({
+        studentName,
+        classLabel: classLabel || undefined,
+        packageId: pkg.package_id,
+      });
 
       onStartSession({
-        mode: "api",
-        sessionId: sessionRes.session_id,
-        sessionToken: sessionRes.session_token,
-        grade: selectedGrade,
-        level: meta.level,
-        judul: `${meta.judul} (Kelas ${selectedGrade})`,
-        questions: questionsRes.data || [],
+        packageId: pkg.package_id,
+        grade: pkg.grade_level,
+        level: pkg.stage_level,
+        judul: session.package_title || pkg.title,
       });
     } catch (err) {
-      const apiErr =
-        err.response?.data?.message ||
-        err.response?.data?.error ||
-        "Gagal memulai sesi. Pastikan server Express berjalan dan soal tersedia di database.";
-      setErrorMsg(apiErr);
+      setErrorMsg(err.message || "Gagal memulai sesi permainan.");
     } finally {
-      setStartingLevel(null);
+      setStartingPkgId(null);
     }
   };
-
-  const kelasLabel = `Kelas ${selectedGrade}`;
-  const filteredGuru = paketGuru.filter((p) => p.kelas === kelasLabel);
 
   return (
     <div
@@ -169,8 +133,9 @@ export default function StudentHome({
           <div className="lg:col-span-3">
             <Leaderboard
               data={leaderboardData}
-              selectedLevel={leaderboardLevel}
-              onSelectLevel={setLeaderboardLevel}
+              packages={packages}
+              selectedPackageId={selectedLbPkgId}
+              onSelectPackage={setSelectedLbPkgId}
               loading={loadingLeaderboard}
             />
           </div>
@@ -180,7 +145,6 @@ export default function StudentHome({
               Pilih Paket Soal
             </div>
 
-            {/* Tab Filter Kelas (4, 5, 6) */}
             <div className="grid grid-cols-3 gap-3">
               {[4, 5, 6].map((grade) => (
                 <button
@@ -203,97 +167,66 @@ export default function StudentHome({
               </div>
             )}
 
-            {/* Paket Soal Utama dari Database Express */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {PAKET_META.map((meta) => {
-                const count = questionsByLevel[meta.level]?.length || 0;
-                const isStarting = startingLevel === meta.level;
+            {loadingPackages ? (
+              <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
+                <p className="text-slate-500 font-bold">Memuat paket soal...</p>
+              </div>
+            ) : packages.length === 0 ? (
+              <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
+                <p className="text-slate-600 font-bold">
+                  Belum ada paket soal aktif untuk Kelas {selectedGrade}.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {packages.map((pkg) => {
+                  const isStarting = startingPkgId === pkg.package_id;
 
-                return (
-                  <div
-                    key={meta.level}
-                    className="bg-white rounded-3xl p-5 shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span
-                          className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold ${
-                            meta.level === 1
-                              ? "bg-[#4ADE80] text-slate-900"
-                              : meta.level === 2
-                              ? "bg-[#3B82F6] text-white"
-                              : "bg-[#EF4444] text-white"
-                          }`}
-                        >
-                          Level {meta.level}
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-500">
-                          {loadingQuestions ? "..." : `${count} Soal`}
-                        </span>
-                      </div>
-
-                      <h3 className="text-lg font-extrabold text-slate-800">
-                        {meta.judul}
-                      </h3>
-                      <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1.5 mb-5 leading-relaxed">
-                        {meta.deskripsi}
-                      </p>
-                    </div>
-
-                    <button
-                      disabled={isStarting}
-                      onClick={() => handlePlayBackendLevel(meta)}
-                      className="w-full bg-[#6EE7B7] hover:bg-[#4ADE80] disabled:opacity-60 text-slate-900 font-extrabold text-sm py-2 rounded-full shadow-[0_4px_0_#10B981] active:translate-y-[2px] active:shadow-[0_2px_0_#10B981] transition-all cursor-pointer"
-                    >
-                      {isStarting ? "Menyiapkan..." : "Mulai!"}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Paket Soal Tambahan Buatan Guru (Lokal) */}
-            {filteredGuru.length > 0 && (
-              <>
-                <div className="text-white font-extrabold text-base sm:text-lg pt-1">
-                  Latihan Tambahan dari Guru ({kelasLabel})
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  {filteredGuru.map((paket) => (
+                  return (
                     <div
-                      key={paket.id}
+                      key={pkg.package_id}
                       className="bg-white rounded-3xl p-5 shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
                     >
                       <div>
-                        <span
-                          className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold mb-3 ${
-                            paket.level === 1
-                              ? "bg-[#4ADE80] text-slate-900"
-                              : paket.level === 2
-                              ? "bg-[#3B82F6] text-white"
-                              : "bg-[#EF4444] text-white"
-                          }`}
-                        >
-                          Level {paket.level}
-                        </span>
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <span
+                            className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold ${
+                              pkg.stage_level === 1
+                                ? "bg-[#4ADE80] text-slate-900"
+                                : pkg.stage_level === 2
+                                ? "bg-[#3B82F6] text-white"
+                                : "bg-[#EF4444] text-white"
+                            }`}
+                          >
+                            Level {pkg.stage_level}
+                          </span>
+                          <span className="text-xs font-extrabold text-slate-500">
+                            {pkg.total_questions} Soal
+                          </span>
+                        </div>
+
                         <h3 className="text-lg font-extrabold text-slate-800">
-                          {paket.judul}
+                          {pkg.title}
                         </h3>
-                        <p className="text-xs font-semibold text-slate-500 mt-1 mb-5">
-                          {paket.daftarSoal.length} Soal • Oleh {paket.pembuat}
+                        <p className="text-xs sm:text-sm font-semibold text-slate-600 mt-1.5 mb-2 leading-relaxed">
+                          {pkg.description || "Susun 3 kartu menjadi cerita matematika yang benar."}
+                        </p>
+                        <p className="text-[11px] font-bold text-slate-400 mb-5">
+                          {pkg.points_per_question} poin / soal benar
                         </p>
                       </div>
 
                       <button
-                        onClick={() => onStartLocalPaket(paket)}
-                        className="w-full bg-[#6EE7B7] hover:bg-[#4ADE80] text-slate-900 font-extrabold text-sm py-2 rounded-full shadow-[0_4px_0_#10B981] active:translate-y-[2px] active:shadow-[0_2px_0_#10B981] transition-all cursor-pointer"
+                        disabled={isStarting}
+                        onClick={() => handlePlayPackage(pkg)}
+                        className="w-full bg-[#6EE7B7] hover:bg-[#4ADE80] disabled:opacity-60 text-slate-900 font-extrabold text-sm py-2 rounded-full shadow-[0_4px_0_#10B981] active:translate-y-[2px] active:shadow-[0_2px_0_#10B981] transition-all cursor-pointer"
                       >
-                        Mulai!
+                        {isStarting ? "Menyiapkan..." : "Mulai!"}
                       </button>
                     </div>
-                  ))}
-                </div>
-              </>
+                  );
+                })}
+              </div>
             )}
           </div>
         </main>

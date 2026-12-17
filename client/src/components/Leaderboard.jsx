@@ -1,15 +1,20 @@
+import { formatDuration } from "../lib/monsakunApi";
+
 export default function Leaderboard({
   data = [],
-  selectedLevel = null,
-  onSelectLevel = null,
+  packages = [],
+  selectedPackageId = "",
+  onSelectPackage = null,
   loading = false,
 }) {
   const normalized = data
     .map((item, idx) => ({
-      id: item.id || `${item.student_name || item.nama}-${idx}`,
+      id: `${item.rank || idx + 1}-${item.student_name || "siswa"}-${idx}`,
       rank: item.rank || idx + 1,
-      nama: item.student_name ?? item.nama ?? "Siswa",
-      skor: item.total_score ?? item.skor ?? 0,
+      nama: item.student_name || "Siswa",
+      kelas: item.class_label || "",
+      skor: item.total_score ?? 0,
+      durasi: item.duration_seconds,
     }))
     .slice(0, 5);
 
@@ -19,23 +24,18 @@ export default function Leaderboard({
         Leaderboard
       </div>
 
-      {onSelectLevel && (
-        <div className="grid grid-cols-3 gap-1.5 mb-3">
-          {[1, 2, 3].map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => onSelectLevel(lvl)}
-              className={`py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
-                selectedLevel === lvl
-                  ? "bg-[#FACC15] text-slate-900"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              Level {lvl}
-            </button>
+      {onSelectPackage && packages.length > 0 && (
+        <select
+          value={selectedPackageId}
+          onChange={(e) => onSelectPackage(e.target.value)}
+          className="w-full mb-3 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-700 focus:outline-none focus:border-[#3B82F6] cursor-pointer"
+        >
+          {packages.map((p) => (
+            <option key={p.package_id} value={String(p.package_id)}>
+              L{p.stage_level} • {p.title}
+            </option>
           ))}
-        </div>
+        </select>
       )}
 
       {loading ? (
@@ -44,7 +44,7 @@ export default function Leaderboard({
         </p>
       ) : normalized.length === 0 ? (
         <p className="text-xs font-bold text-slate-400 text-center py-6">
-          Belum ada skor untuk kategori ini.
+          Belum ada skor untuk paket ini.
         </p>
       ) : (
         <ul className="space-y-2.5">
@@ -69,9 +69,15 @@ export default function Leaderboard({
                   >
                     {item.rank}
                   </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
-                    {item.nama}
-                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-extrabold text-slate-800 truncate">
+                      {item.nama}
+                    </p>
+                    <p className="text-[10px] font-bold text-slate-400 truncate">
+                      {item.kelas ? `${item.kelas} • ` : ""}
+                      {item.durasi != null ? formatDuration(item.durasi) : ""}
+                    </p>
+                  </div>
                 </div>
                 <span className="text-xs sm:text-sm font-black text-slate-700 shrink-0">
                   {item.skor}
