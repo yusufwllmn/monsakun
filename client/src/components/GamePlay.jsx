@@ -5,14 +5,17 @@ import {
   CheckCircle2,
   XCircle,
   Trophy,
-  RotateCcw,
 } from "lucide-react";
 import {
-  submitQuestionAnswer,
-  finishGameSession,
-  startGameSession,
-  fetchQuestions,
-} from "../services/api";
+  getPackageQuestions,
+  answerQuestion,
+  submitSession,
+  loadSession,
+  secondsUntil,
+  formatDuration,
+  ApiError,
+  ANSWER_LENGTH,
+} from "../lib/monsakunApi";
 
 const CARD_BAR_COLORS = [
   "bg-[#4ADE80]",
@@ -25,39 +28,70 @@ const CARD_BAR_COLORS = [
   "bg-[#EC4899]",
 ];
 
-export default function GamePlay({ sessionData, studentName, onExit }) {
-  const [activeSession, setActiveSession] = useState(sessionData);
+export default function GamePlay({ sessionMeta, studentName, onExit }) {
+  const [session] = useState(() => loadSession());
+  const [questions, setQuestions] = useState(null);
   const [soalIndex, setSoalIndex] = useState(0);
   const [shuffledCards, setShuffledCards] = useState([]);
   const [slots, setSlots] = useState([null, null, null]);
   const [status, setStatus] = useState("idle"); // "idle" | "incomplete" | "submitting" | "wrong" | "correct"
   const [feedbackMsg, setFeedbackMsg] = useState("");
-  const [score, setScore] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [isCompleted, setIsCompleted] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [timeLeft, setTimeLeft] = useState(() =>
+    session?.expires_at ? secondsUntil(session.expires_at) : 0
+  );
   const [serverSummary, setServerSummary] = useState(null);
+  const [sessionEndedMsg, setSessionEndedMsg] = useState("");
 
-  const isApiMode = activeSession.mode === "api";
-  const questions = isApiMode
-    ? activeSession.questions || []
-    : activeSession.daftarSoal || [];
-  const totalSoal = questions.length;
-  const currentSoal = questions[soalIndex];
+  const totalSoal = questions?.length || 0;
+  const currentSoal = questions?.[soalIndex];
 
+  // Muat soal dari server, lewati soal yang sudah dijawab jika refresh
+  useEffect(() => {
+    if (!session) {
+      setSessionEndedMsg(
+        "Sesi permainan tidak ditemukan. Silakan mulai permainan baru."
+      );
+      return;
+    }
+
+    let cancelled = false;
+    getPackageQuestions(session.package_id)
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data || [];
+        const answered = session.answered || [];
+        const firstTodo = list.findIndex((q) => !answered.includes(q.id));
+        setQuestions(list);
+        setSoalIndex(firstTodo === -1 ? list.length : firstTodo);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err.message || "Gagal memuat soal.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.package_id]);
+
+  // Hitung mundur sisa masa sesi (tampilan saja)
+  useEffect(() => {
+    if (!session?.expires_at || serverSummary || sessionEndedMsg) return;
+    const timer = setInterval(() => {
+      setTimeLeft(secondsUntil(session.expires_at));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [session?.expires_at, serverSummary, sessionEndedMsg]);
+
+  // Acak tampilan kartu tiap ganti soal (card_number asli tetap dipertahankan)
   useEffect(() => {
     if (!currentSoal) return;
 
-    const rawCards = isApiMode
-      ? (currentSoal.cards || []).map((c) => ({
-          cardNumber: c.card_number,
-          text: c.text,
-        }))
-      : (currentSoal.kartuKalimat || []).map((text, idx) => ({
-          cardNumber: idx,
-          text,
-        }));
+    const rawCards = (currentSoal.cards || []).map((c) => ({
+      cardNumber: c.card_number,
+      text: c.text,
+    }));
 
-    // Acak kartu dengan Fisher-Yates
     const copy = [...rawCards];
     for (let i = copy.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -73,12 +107,16 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
     setSlots([null, null, null]);
     setStatus("idle");
     setFeedbackMsg("");
-  }, [soalIndex, currentSoal, isApiMode]);
+  }, [soalIndex, currentSoal]);
 
   const isLocked =
-    status === "submitting" ||
-    status === "correct" ||
-    (isApiMode && status === "wrong");
+    status === "submitting" || status === "correct" || status === "wrong";
+
+  const isEndedByServer = (e) =>
+    e instanceof ApiError &&
+    (e.status === 410 ||
+      e.status === 401 ||
+      (e.status === 409 && /sudah selesai/i.test(e.message)));
 
   const getCardByNumber = (cardNum) =>
     shuffledCards.find((c) => c.cardNumber === cardNum);
@@ -127,69 +165,49 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
   };
 
   const handleCheckAnswer = async () => {
-    if (slots.includes(null)) {
+    if (slots.includes(null) || slots.length !== ANSWER_LENGTH) {
       setStatus("incomplete");
       setFeedbackMsg("Isi ketiga kotak jawaban dulu sebelum memeriksa ya!");
       return;
     }
 
-    // Mode API Express
-    if (isApiMode) {
-      setStatus("submitting");
-      try {
-        const selectedOrder = slots.join("-"); // contoh: "1-3-2"
-        const res = await submitQuestionAnswer(
-          activeSession.sessionId,
-          activeSession.sessionToken,
-          currentSoal.id,
-          selectedOrder
-        );
+    setStatus("submitting");
+    setFeedbackMsg("");
 
-        if (res.summary) {
-          setServerSummary(res.summary);
-          setScore(res.summary.total_score);
-          setCorrectCount(res.summary.correct_count);
-        } else if (res.is_correct) {
-          setScore((prev) => prev + (res.points_earned || 0));
-          setCorrectCount((prev) => prev + 1);
-        }
+    try {
+      const res = await answerQuestion({
+        questionId: currentSoal.id,
+        selectedCards: slots,
+      });
 
-        if (res.is_correct) {
-          setStatus("correct");
-          setFeedbackMsg(
-            `Benar sekali! Kamu mendapatkan +${res.points_earned || 0} poin.`
-          );
-        } else {
-          setStatus("wrong");
-          setFeedbackMsg(
-            "Urutan ceritanya belum tepat untuk soal ini (0 poin). Lanjut ke soal berikutnya!"
-          );
-        }
-      } catch (err) {
-        setStatus("incomplete");
+      if (res.finished && res.summary) {
+        setServerSummary(res.summary);
+        return;
+      }
+
+      if (res.is_correct) {
+        setStatus("correct");
         setFeedbackMsg(
-          err.response?.data?.message ||
-            "Gagal mengirim jawaban ke server. Coba lagi."
+          `Benar sekali! Kamu mendapatkan +${res.points_earned || 0} poin.`
+        );
+      } else {
+        setStatus("wrong");
+        setFeedbackMsg(
+          "Urutan ceritanya belum tepat untuk soal ini (0 poin). Lanjut ke soal berikutnya!"
         );
       }
-      return;
-    }
-
-    // Mode Lokal (Paket Tambahan Guru)
-    const isBenar =
-      slots.length === currentSoal.urutanBenar.length &&
-      slots.every((val, idx) => val === currentSoal.urutanBenar[idx]);
-
-    if (isBenar) {
-      setScore((prev) => prev + 100);
-      setCorrectCount((prev) => prev + 1);
-      setStatus("correct");
-      setFeedbackMsg("Benar sekali! Susunan soal ceritamu sudah tepat!");
-    } else {
-      setStatus("wrong");
-      setFeedbackMsg(
-        `Urutan ceritanya belum pas dengan ${currentSoal.rumus}. Coba tukar kartunya!`
-      );
+    } catch (err) {
+      if (isEndedByServer(err)) {
+        setSessionEndedMsg(err.message);
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409) {
+        // Soal ini sudah dijawab -> lanjut
+        setSoalIndex((prev) => prev + 1);
+        return;
+      }
+      setStatus("incomplete");
+      setFeedbackMsg(err.message || "Gagal mengirim jawaban ke server.");
     }
   };
 
@@ -197,62 +215,31 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
     if (soalIndex + 1 < totalSoal) {
       setSoalIndex((prev) => prev + 1);
     } else {
-      setIsCompleted(true);
+      handleFinishNow();
     }
   };
 
-  const handleExitEarly = async () => {
-    if (isApiMode && !isCompleted && !serverSummary) {
-      await finishGameSession(
-        activeSession.sessionId,
-        activeSession.sessionToken
-      ).catch(() => {});
-    }
-    onExit();
-  };
-
-  const handleReplay = async () => {
-    if (!isApiMode) {
-      setSoalIndex(0);
-      setScore(0);
-      setCorrectCount(0);
-      setIsCompleted(false);
+  const handleFinishNow = async () => {
+    if (serverSummary || sessionEndedMsg) {
+      onExit();
       return;
     }
-
     try {
-      const [newSession, qRes] = await Promise.all([
-        startGameSession({
-          studentName,
-          classLabel: `Kelas ${activeSession.grade}`,
-          gradeLevel: activeSession.grade,
-          stageLevel: activeSession.level,
-        }),
-        fetchQuestions(activeSession.grade, activeSession.level),
-      ]);
-
-      setActiveSession({
-        ...activeSession,
-        sessionId: newSession.session_id,
-        sessionToken: newSession.session_token,
-        questions: qRes.data || activeSession.questions,
-      });
-      setServerSummary(null);
-      setSoalIndex(0);
-      setScore(0);
-      setCorrectCount(0);
-      setIsCompleted(false);
-    } catch {
-      onExit();
+      const summary = await submitSession();
+      setServerSummary(summary);
+    } catch (err) {
+      if (isEndedByServer(err)) {
+        setSessionEndedMsg(err.message);
+      } else {
+        onExit();
+      }
     }
   };
 
   const progressPercent =
     totalSoal > 0 ? Math.round(((soalIndex + 1) / totalSoal) * 100) : 0;
   const isDenseList = shuffledCards.length >= 7;
-  const promptText = isApiMode ? currentSoal?.soal_cerita : currentSoal?.rumus;
-  const showNextButton =
-    status === "correct" || (isApiMode && status === "wrong");
+  const showNextButton = status === "correct" || status === "wrong";
 
   return (
     <div
@@ -269,28 +256,48 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
             <span className="text-[#4ADE80]">KUN</span>
           </h1>
 
-          <div className="flex-1 max-w-md mx-auto text-center">
-            <p className="text-sm sm:text-base font-extrabold text-slate-700 mb-1.5">
-              Level {activeSession.level} - Soal {soalIndex + 1}/{totalSoal}
-            </p>
-            <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#4ADE80] rounded-full transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
+          {!serverSummary && !sessionEndedMsg && totalSoal > 0 && (
+            <div className="flex-1 max-w-md mx-auto text-center">
+              <p className="text-sm sm:text-base font-extrabold text-slate-700 mb-1.5">
+                Level {sessionMeta?.level ?? session?.stage_level} - Soal{" "}
+                {Math.min(soalIndex + 1, totalSoal)}/{totalSoal} • Sisa{" "}
+                {formatDuration(timeLeft)}
+              </p>
+              <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#4ADE80] rounded-full transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <button
-            onClick={handleExitEarly}
+            onClick={serverSummary || sessionEndedMsg ? onExit : handleFinishNow}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-full transition cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" /> Kembali
+            <ArrowLeft className="w-4 h-4" />{" "}
+            {serverSummary || sessionEndedMsg ? "Beranda" : "Berhenti & Skor"}
           </button>
         </header>
 
         <main className="max-w-6xl mx-auto px-4 sm:px-6 mt-6">
-          {isCompleted ? (
+          {sessionEndedMsg ? (
+            <div className="max-w-lg mx-auto bg-white rounded-[2rem] shadow-2xl p-8 text-center mt-8">
+              <h2 className="text-2xl font-extrabold text-slate-800 mb-2">
+                Sesi Berakhir
+              </h2>
+              <p className="text-slate-600 font-semibold text-sm mb-6">
+                {sessionEndedMsg}
+              </p>
+              <button
+                onClick={onExit}
+                className="w-full bg-[#FACC15] hover:bg-[#FDE047] text-[#1E293B] font-extrabold text-base py-3.5 px-8 rounded-full shadow-[0_5px_0_#D9A700] cursor-pointer"
+              >
+                Kembali ke Beranda
+              </button>
+            </div>
+          ) : serverSummary ? (
             <div className="max-w-lg mx-auto bg-white rounded-[2rem] shadow-2xl p-8 sm:p-10 text-center mt-8 border-b-8 border-slate-200">
               <div className="w-20 h-20 rounded-full bg-[#FACC15]/25 text-amber-500 flex items-center justify-center mx-auto mb-4">
                 <Trophy className="w-11 h-11 fill-[#FACC15] text-amber-500" />
@@ -302,12 +309,12 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
               <p className="text-slate-600 font-medium text-sm sm:text-base mb-5">
                 Kamu menjawab benar{" "}
                 <span className="font-extrabold text-slate-800">
-                  {serverSummary?.correct_count ?? correctCount} dari{" "}
-                  {serverSummary?.total_questions ?? totalSoal}
+                  {serverSummary.correct_count} dari{" "}
+                  {serverSummary.total_questions}
                 </span>{" "}
-                soal di{" "}
-                <span className="font-bold text-slate-800">
-                  {activeSession.judul}
+                soal dalam waktu{" "}
+                <span className="font-extrabold text-slate-800">
+                  {formatDuration(serverSummary.duration_seconds)}
                 </span>
                 .
               </p>
@@ -317,25 +324,39 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
                   Total Skor Tercatat
                 </p>
                 <p className="text-4xl font-black text-[#3B82F6]">
-                  {serverSummary?.total_score ?? score}
+                  {serverSummary.total_score}
                 </p>
               </div>
 
-              <div className="space-y-3">
-                <button
-                  onClick={onExit}
-                  className="w-full bg-[#FACC15] hover:bg-[#FDE047] text-[#1E293B] font-extrabold text-base sm:text-lg py-3.5 px-8 rounded-full shadow-[0_5px_0_#D9A700] active:translate-y-[3px] active:shadow-[0_2px_0_#D9A700] transition-all cursor-pointer"
-                >
-                  Kembali ke Beranda
-                </button>
-
-                <button
-                  onClick={handleReplay}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 pt-2 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Mainkan Ulang Paket Ini
-                </button>
-              </div>
+              <button
+                onClick={onExit}
+                className="w-full bg-[#FACC15] hover:bg-[#FDE047] text-[#1E293B] font-extrabold text-base sm:text-lg py-3.5 px-8 rounded-full shadow-[0_5px_0_#D9A700] active:translate-y-[3px] active:shadow-[0_2px_0_#D9A700] transition-all cursor-pointer"
+              >
+                Kembali ke Beranda
+              </button>
+            </div>
+          ) : loadError ? (
+            <div className="max-w-lg mx-auto bg-white rounded-3xl p-8 text-center mt-8 shadow-xl">
+              <p className="text-red-600 font-bold mb-4">{loadError}</p>
+              <button
+                onClick={onExit}
+                className="bg-[#FACC15] text-slate-900 font-extrabold px-6 py-2.5 rounded-full cursor-pointer"
+              >
+                Kembali
+              </button>
+            </div>
+          ) : !questions ? (
+            <div className="max-w-lg mx-auto bg-white/95 rounded-3xl p-8 text-center mt-8 shadow-xl">
+              <p className="text-slate-600 font-bold">Memuat soal...</p>
+            </div>
+          ) : !currentSoal ? (
+            <div className="max-w-lg mx-auto bg-white/95 rounded-3xl p-8 text-center mt-8 shadow-xl">
+              <button
+                onClick={handleFinishNow}
+                className="bg-[#4ADE80] text-slate-900 font-extrabold px-8 py-3 rounded-full shadow-[0_4px_0_#16A34A] cursor-pointer"
+              >
+                Lihat Hasil
+              </button>
             </div>
           ) : (
             <>
@@ -344,12 +365,11 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
                   Susun 3 kartu menjadi soal cerita untuk:
                 </span>
                 <span className="bg-[#FACC15] text-[#1E293B] font-black text-lg sm:text-2xl px-4 py-1 rounded-full shadow-xs">
-                  {promptText}
+                  {currentSoal.soal_cerita}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-                {/* Kolom Kiri: Dropzone */}
                 <section className="bg-white rounded-3xl shadow-xl p-6 sm:p-7">
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 text-center mb-5">
                     Taruh kartu jawaban disini!
@@ -426,11 +446,13 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
                     >
                       {soalIndex + 1 < totalSoal
                         ? "Soal Berikutnya!"
-                        : "Selesai & Lihat Skor!"}
+                        : "Lihat Skor Akhir!"}
                     </button>
                   ) : (
                     <button
-                      disabled={status === "submitting"}
+                      disabled={
+                        status === "submitting" || slots.includes(null)
+                      }
                       onClick={handleCheckAnswer}
                       className="w-full bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-60 text-[#1E293B] font-extrabold text-base sm:text-lg py-3.5 px-8 rounded-full shadow-[0_5px_0_#D9A700] active:translate-y-[3px] active:shadow-[0_2px_0_#D9A700] transition-all cursor-pointer"
                     >
@@ -441,7 +463,6 @@ export default function GamePlay({ sessionData, studentName, onExit }) {
                   )}
                 </section>
 
-                {/* Kolom Kanan: Pilihan Kartu */}
                 <section className="bg-[#F8FAFC]/95 rounded-3xl shadow-xl p-6 sm:p-7">
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 text-center mb-1">
                     Pilihan kartu kalimat ({shuffledCards.length} kartu)

@@ -1,54 +1,73 @@
 import { useState } from "react";
-import { mockAkunGuru } from "../data/mockData";
+import { login } from "../lib/monsakunApi";
 
 const NAME_PATTERN = /^[\p{L}\p{N} .'\-]+$/u;
 
 export default function LoginView({ onLoginStudent, onLoginTeacher }) {
   const [role, setRole] = useState("select"); // "select" | "guru" | "siswa"
   const [nama, setNama] = useState("");
+  const [classLabel, setClassLabel] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const switchMode = (nextRole) => {
     setRole(nextRole);
     setNama("");
+    setClassLabel("");
+    setEmail("");
     setPassword("");
     setError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const trimmed = nama.trim().replace(/\s+/g, " ");
-
-    if (!trimmed) {
-      setError("Nama tidak boleh kosong!");
-      return;
-    }
-
-    if (trimmed.length > 50 || !NAME_PATTERN.test(trimmed)) {
-      setError(
-        "Nama maksimal 50 karakter dan hanya boleh berisi huruf, angka, spasi, titik, atau tanda hubung."
-      );
-      return;
-    }
+    setError("");
 
     if (role === "siswa") {
-      onLoginStudent(trimmed);
+      const trimmed = nama.trim().replace(/\s+/g, " ");
+      const trimmedClass = classLabel.trim().replace(/\s+/g, " ");
+
+      if (!trimmed) {
+        setError("Nama tidak boleh kosong!");
+        return;
+      }
+      if (trimmed.length > 50 || !NAME_PATTERN.test(trimmed)) {
+        setError(
+          "Nama maksimal 50 karakter dan hanya boleh berisi huruf, angka, spasi, titik, apostrof, atau tanda hubung."
+        );
+        return;
+      }
+      if (
+        trimmedClass &&
+        (trimmedClass.length > 30 || !NAME_PATTERN.test(trimmedClass))
+      ) {
+        setError(
+          "Label kelas maksimal 30 karakter dan hanya boleh berisi huruf, angka, spasi, titik, apostrof, atau tanda hubung."
+        );
+        return;
+      }
+
+      onLoginStudent({ nama: trimmed, classLabel: trimmedClass });
       return;
     }
 
-    const foundGuru = mockAkunGuru.find(
-      (g) =>
-        g.nama.toLowerCase() === trimmed.toLowerCase() &&
-        g.password === password
-    );
-
-    if (!foundGuru) {
-      setError("Nama guru atau kata sandi salah! (Coba: Irsyad / 123)");
+    // Login Guru lewat API Express
+    if (!email.trim() || !password) {
+      setError("Email dan kata sandi wajib diisi!");
       return;
     }
 
-    onLoginTeacher(foundGuru);
+    setBusy(true);
+    try {
+      const res = await login(email.trim(), password);
+      onLoginTeacher(res.teacher);
+    } catch (err) {
+      setError(err.message || "Gagal login. Periksa email dan kata sandi.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -92,27 +111,45 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="w-full max-w-xs space-y-4">
-              <input
-                type="text"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-                placeholder={
-                  role === "guru"
-                    ? "Masukkan Nama Guru..."
-                    : "Masukkan Nama Lengkapmu..."
-                }
-                className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
-              />
-
-              {role === "guru" && (
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan Kata Sandi..."
-                  className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
-                />
+            <form onSubmit={handleSubmit} className="w-full max-w-xs space-y-3.5">
+              {role === "siswa" ? (
+                <>
+                  <input
+                    type="text"
+                    value={nama}
+                    maxLength={50}
+                    onChange={(e) => setNama(e.target.value)}
+                    placeholder="Nama lengkap (contoh: Budi S.)"
+                    className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
+                  />
+                  <input
+                    type="text"
+                    value={classLabel}
+                    maxLength={30}
+                    onChange={(e) => setClassLabel(e.target.value)}
+                    placeholder="Kelas, contoh: 4A (opsional)"
+                    className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
+                  />
+                </>
+              ) : (
+                <>
+                  <input
+                    type="email"
+                    value={email}
+                    maxLength={150}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email Guru (contoh: guru@sekolah.id)"
+                    className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
+                  />
+                  <input
+                    type="password"
+                    value={password}
+                    maxLength={200}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Kata Sandi"
+                    className="w-full bg-slate-100 focus:bg-white border-2 border-slate-200 focus:border-[#3B82F6] focus:outline-none rounded-full px-5 py-3 text-sm font-bold text-slate-800"
+                  />
+                </>
               )}
 
               {error && (
@@ -121,9 +158,10 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
 
               <button
                 type="submit"
-                className="w-full bg-[#FACC15] hover:bg-[#FDE047] text-[#1E293B] font-extrabold text-base sm:text-lg py-3.5 px-6 rounded-full shadow-[0_5px_0_#D9A700] active:translate-y-[3px] active:shadow-[0_2px_0_#D9A700] transition-all cursor-pointer"
+                disabled={busy}
+                className="w-full bg-[#FACC15] hover:bg-[#FDE047] disabled:opacity-60 text-[#1E293B] font-extrabold text-base sm:text-lg py-3.5 px-6 rounded-full shadow-[0_5px_0_#D9A700] active:translate-y-[3px] active:shadow-[0_2px_0_#D9A700] transition-all cursor-pointer"
               >
-                Masuk
+                {busy ? "Memproses..." : "Masuk"}
               </button>
 
               <button
