@@ -17,6 +17,11 @@ export const errorHandler = (err, req, res, next) => {
     return res.status(413).json({ error: true, message: "Data yang dikirim terlalu besar." });
   }
 
+  // Pelanggaran aturan unik database (misalnya kode ganda karena dua permintaan bersamaan)
+  if (err.code === "23505") {
+    return res.status(409).json({ error: true, message: "Data duplikat. Silakan coba lagi." });
+  }
+
   // Error tak terduga: detail hanya di log server, tidak dikirim ke klien.
   console.error(err);
   res.status(500).json({ error: true, message: "Terjadi kesalahan pada server." });
