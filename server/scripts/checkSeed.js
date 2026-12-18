@@ -73,6 +73,8 @@ console.log("");
 if (failed) {
   console.log("Pemeriksaan GAGAL (lihat pesan error di atas).");
 } else if (problems.length === 0) {
+  console.log("Semua pemeriksaan berhasil.");
+} else {
   console.log(`Ditemukan ${problems.length} masalah:`);
   problems.forEach((p) => console.log(`  - ${p}`));
   process.exitCode = 1;
