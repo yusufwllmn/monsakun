@@ -1,9 +1,12 @@
+/* Memuat utilitas dan gaya dasar Tailwind CSS */
 @import "tailwindcss";
 
+/* Font utama untuk teks isi/paragraf agar mudah dibaca */
 body {
   font-family: 'Nunito', sans-serif;
 }
 
+/* Font judul yang lebih tegas dan ramah anak */
 h1, h2, h3 {
   font-family: 'Fredoka', sans-serif;
 }

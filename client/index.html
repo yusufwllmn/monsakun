@@ -1,18 +1,26 @@
+<!-- Deklarasi tipe dokumen HTML5 -->
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Pengaturan karakter UTF-8 agar semua simbol dan huruf tampil benar -->
     <meta charset="UTF-8" />
+    <!-- Pengaturan viewport agar tampilan responsif di layar HP/tablet -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Judul halaman yang tampil di tab browser -->
     <title>MONSAKUN</title>
+    <!-- Preconnect untuk mempercepat pemuatan font dari Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Memuat font Fredoka (untuk judul) dan Nunito (untuk teks isi) -->
     <link
       href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
+    <!-- Elemen wadah utama tempat aplikasi React di-render -->
     <div id="root"></div>
+    <!-- Titik masuk (entry point) script React/Vite sebagai ES module -->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

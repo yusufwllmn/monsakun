@@ -15,15 +15,18 @@ export default function TeacherHome({
   onEditPaket,
   onLogout,
 }) {
+  // State filter kelas dan daftar paket soal milik guru
   const [selectedGrade, setSelectedGrade] = useState(4);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // State leaderboard di sidebar kiri
   const [selectedLbPkgId, setSelectedLbPkgId] = useState("");
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [loadingLb, setLoadingLb] = useState(false);
 
+  // Fungsi untuk memuat daftar paket soal sesuai kelas terpilih
   const loadPackages = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
@@ -31,6 +34,7 @@ export default function TeacherHome({
       const res = await adminListPackages({ grade: selectedGrade });
       const list = res.data || [];
       setPackages(list);
+      // Pertahankan pilihan paket leaderboard jika masih ada di daftar baru
       setSelectedLbPkgId((prev) =>
         list.some((p) => String(p.package_id) === prev)
           ? prev
@@ -39,6 +43,7 @@ export default function TeacherHome({
           : ""
       );
     } catch (err) {
+      // Logout otomatis jika token sesi guru sudah tidak valid (401)
       if (err instanceof ApiError && err.status === 401) {
         onLogout();
         return;
@@ -49,10 +54,12 @@ export default function TeacherHome({
     }
   }, [selectedGrade, onLogout]);
 
+  // Panggil loadPackages setiap kali kelas berubah
   useEffect(() => {
     loadPackages();
   }, [loadPackages]);
 
+  // Muat ulang leaderboard setiap kali paket yang dipilih berubah
   useEffect(() => {
     if (!selectedLbPkgId) {
       setLeaderboardData([]);
@@ -77,6 +84,7 @@ export default function TeacherHome({
     };
   }, [selectedLbPkgId]);
 
+  // Toggle status terbit (is_active) paket: sembunyikan sebagai draf atau terbitkan kembali
   const handleToggleActive = async (pkg) => {
     setErrorMsg("");
     try {
@@ -103,6 +111,7 @@ export default function TeacherHome({
       }}
     >
       <div className="min-h-screen bg-slate-900/45 backdrop-blur-xs pb-12">
+        {/* Header dasbor guru dengan sapaan nama guru dan tombol keluar */}
         <header className="bg-white rounded-b-3xl shadow-lg px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 sm:gap-8">
             <h1 className="text-2xl sm:text-3xl font-black tracking-wide select-none">
@@ -123,6 +132,7 @@ export default function TeacherHome({
           </button>
         </header>
 
+        {/* Konten utama: sidebar Leaderboard & daftar manajemen paket soal */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-3">
             <Leaderboard
@@ -139,6 +149,7 @@ export default function TeacherHome({
               Paket Soal Saya
             </div>
 
+            {/* Tombol menuju halaman pembuatan paket soal baru */}
             <div className="flex justify-center">
               <button
                 onClick={onCreateNew}
@@ -148,6 +159,7 @@ export default function TeacherHome({
               </button>
             </div>
 
+            {/* Filter tab tingkat kelas (Kelas 4, 5, 6) */}
             <div className="grid grid-cols-3 gap-3 pt-1">
               {[4, 5, 6].map((grade) => (
                 <button
@@ -170,6 +182,7 @@ export default function TeacherHome({
               </div>
             )}
 
+            {/* Daftar kartu paket soal milik guru */}
             {loading ? (
               <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
                 <p className="text-slate-500 font-bold">Memuat paket...</p>
@@ -190,6 +203,7 @@ export default function TeacherHome({
                     className="bg-white rounded-3xl p-5 shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
                   >
                     <div>
+                      {/* Badge level kesulitan dan status Terbit/Draf */}
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <span
                           className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold ${
@@ -222,6 +236,7 @@ export default function TeacherHome({
                       </p>
                     </div>
 
+                    {/* Tombol aksi: Edit paket & toggle Terbit/Sembunyikan */}
                     <div className="flex gap-2">
                       <button
                         onClick={() => onEditPaket(paket)}

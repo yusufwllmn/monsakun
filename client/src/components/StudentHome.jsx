@@ -13,20 +13,23 @@ export default function StudentHome({
   onStartSession,
   onLogout,
 }) {
+  // State filter kelas, daftar paket soal, dan status loading
   const [selectedGrade, setSelectedGrade] = useState(4); // 4 | 5 | 6
   const [packages, setPackages] = useState([]);
   const [loadingPackages, setLoadingPackages] = useState(false);
 
+  // State untuk data dan filter leaderboard
   const [selectedLbPkgId, setSelectedLbPkgId] = useState("");
   const [leaderboardData, setLeaderboardData] = useState([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
 
+  // State tombol mulai sesi dan pesan error
   const [startingPkgId, setStartingPkgId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Ambil daftar paket aktif berdasarkan kelas
+  // Ambil daftar paket soal aktif setiap kali kelas yang dipilih berubah
   useEffect(() => {
-    let cancelled = false;
+    let cancelled = false; // Mencegah update state jika komponen sudah unmount/berubah
     setLoadingPackages(true);
     setErrorMsg("");
 
@@ -35,6 +38,7 @@ export default function StudentHome({
         if (cancelled) return;
         const list = res.data || [];
         setPackages(list);
+        // Otomatis pilih paket pertama sebagai default leaderboard
         setSelectedLbPkgId(list.length > 0 ? String(list[0].package_id) : "");
       })
       .catch((err) => {
@@ -52,7 +56,7 @@ export default function StudentHome({
     };
   }, [selectedGrade]);
 
-  // Ambil leaderboard berdasarkan package_id terpilih
+  // Ambil data leaderboard berdasarkan paket soal yang dipilih
   useEffect(() => {
     if (!selectedLbPkgId) {
       setLeaderboardData([]);
@@ -78,6 +82,7 @@ export default function StudentHome({
     };
   }, [selectedLbPkgId]);
 
+  // Memulai sesi permainan baru di server untuk paket yang dipilih siswa
   const handlePlayPackage = async (pkg) => {
     setErrorMsg("");
     setStartingPkgId(pkg.package_id);
@@ -109,6 +114,7 @@ export default function StudentHome({
       }}
     >
       <div className="min-h-screen bg-slate-900/45 backdrop-blur-xs pb-12">
+        {/* Header navigasi atas dengan sapaan siswa dan tombol keluar */}
         <header className="bg-white rounded-b-3xl shadow-lg px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 sm:gap-8">
             <h1 className="text-2xl sm:text-3xl font-black tracking-wide select-none">
@@ -129,6 +135,7 @@ export default function StudentHome({
           </button>
         </header>
 
+        {/* Konten utama: sidebar Leaderboard (kiri) & daftar paket soal (kanan) */}
         <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-3">
             <Leaderboard
@@ -145,6 +152,7 @@ export default function StudentHome({
               Pilih Paket Soal
             </div>
 
+            {/* Tab pilihan kelas (Kelas 4, 5, 6) */}
             <div className="grid grid-cols-3 gap-3">
               {[4, 5, 6].map((grade) => (
                 <button
@@ -161,12 +169,14 @@ export default function StudentHome({
               ))}
             </div>
 
+            {/* Pesan error jika gagal mengambil paket atau memulai sesi */}
             {errorMsg && (
               <div className="bg-red-50 border border-red-300 text-red-700 text-xs sm:text-sm font-bold px-4 py-3 rounded-2xl text-center">
                 {errorMsg}
               </div>
             )}
 
+            {/* Daftar kartu paket soal sesuai status loading/data */}
             {loadingPackages ? (
               <div className="bg-white/95 rounded-3xl p-8 text-center shadow-lg">
                 <p className="text-slate-500 font-bold">Memuat paket soal...</p>
@@ -188,6 +198,7 @@ export default function StudentHome({
                       className="bg-white rounded-3xl p-5 shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
                     >
                       <div>
+                        {/* Badge level kesulitan dan jumlah soal */}
                         <div className="flex items-center justify-between gap-2 mb-3">
                           <span
                             className={`inline-block px-3.5 py-0.5 rounded-full text-xs font-extrabold ${

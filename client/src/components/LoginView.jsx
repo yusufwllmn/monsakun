@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { login } from "../lib/monsakunApi";
 
+// Pola validasi nama & kelas siswa (huruf Unicode, angka, spasi, titik, apostrof, tanda hubung)
 const NAME_PATTERN = /^[\p{L}\p{N} .'\-]+$/u;
 
 export default function LoginView({ onLoginStudent, onLoginTeacher }) {
+  // State peran aktif: halaman pilih peran, form guru, atau form siswa
   const [role, setRole] = useState("select"); // "select" | "guru" | "siswa"
   const [nama, setNama] = useState("");
   const [classLabel, setClassLabel] = useState("");
@@ -12,6 +14,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Berpindah peran sekaligus mereset semua input dan pesan error
   const switchMode = (nextRole) => {
     setRole(nextRole);
     setNama("");
@@ -21,10 +24,12 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
     setError("");
   };
 
+  // Menangani proses submit form untuk siswa maupun guru
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
+    // Alur masuk siswa: validasi lokal tanpa akun/password
     if (role === "siswa") {
       const trimmed = nama.trim().replace(/\s+/g, " ");
       const trimmedClass = classLabel.trim().replace(/\s+/g, " ");
@@ -53,7 +58,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
       return;
     }
 
-    // Login Guru lewat API Express
+    // Alur login guru: autentikasi email & kata sandi ke API Express
     if (!email.trim() || !password) {
       setError("Email dan kata sandi wajib diisi!");
       return;
@@ -77,12 +82,15 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
         backgroundImage: `url('/kelas.jpg'), linear-gradient(135deg, #92400e 0%, #1e3a8a 100%)`,
       }}
     >
+      {/* Overlay gelap transparan di atas background */}
       <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs" />
 
+      {/* Bingkai tablet/kartu utama */}
       <div className="relative z-10 w-full max-w-3xl bg-slate-800 rounded-[2.25rem] p-4 sm:p-7 shadow-2xl flex items-center gap-4">
         <div className="hidden sm:block w-3 h-3 rounded-full bg-slate-700 border-2 border-slate-600 shrink-0" />
 
         <div className="flex-1 min-h-[400px] bg-white rounded-2xl px-6 py-10 flex flex-col items-center justify-center text-center">
+          {/* Judul / Logo Aplikasi */}
           <h1 className="text-4xl sm:text-6xl font-black tracking-wide select-none mb-2">
             <span className="text-[#1E293B]">MON</span>
             <span className="text-[#FACC15]">SA</span>
@@ -92,6 +100,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
             Media Belajar Menyusun Soal Cerita Matematika
           </p>
 
+          {/* Tampilan kondisional: pilihan peran vs form login */}
           {role === "select" ? (
             <div className="w-full max-w-xs space-y-4">
               <button
@@ -114,6 +123,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
             <form onSubmit={handleSubmit} className="w-full max-w-xs space-y-3.5">
               {role === "siswa" ? (
                 <>
+                  {/* Input identitas siswa */}
                   <input
                     type="text"
                     value={nama}
@@ -133,6 +143,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
                 </>
               ) : (
                 <>
+                  {/* Input kredensial guru */}
                   <input
                     type="email"
                     value={email}
@@ -152,6 +163,7 @@ export default function LoginView({ onLoginStudent, onLoginTeacher }) {
                 </>
               )}
 
+              {/* Pesan error validasi atau gagal login */}
               {error && (
                 <p className="text-red-600 text-xs font-extrabold">{error}</p>
               )}

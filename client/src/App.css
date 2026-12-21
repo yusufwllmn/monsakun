@@ -1,3 +1,6 @@
+/* Gaya CSS bawaan template Vite (saat ini tidak dipakai/tidak di-import di aplikasi utama) */
+
+/* Tombol counter bawaan Vite */
 .counter {
   font-size: 16px;
   padding: 5px 10px;
@@ -17,6 +20,7 @@
   }
 }
 
+/* Bagian ilustrasi logo bertumpuk pada halaman template Vite */
 .hero {
   position: relative;
 
@@ -56,6 +60,7 @@
   }
 }
 
+/* Kontainer utama terpusat */
 #center {
   display: flex;
   flex-direction: column;
@@ -70,6 +75,7 @@
   }
 }
 
+/* Bagian tautan langkah lanjutan dua kolom (responsif ke satu kolom di layar kecil) */
 #next-steps {
   display: flex;
   border-top: 1px solid var(--border);
@@ -95,6 +101,7 @@
   }
 }
 
+/* Garis pemisah kolom dokumentasi */
 #docs {
   border-right: 1px solid var(--border);
 
@@ -104,6 +111,7 @@
   }
 }
 
+/* Gaya daftar tautan/tombol di bagian langkah lanjutan */
 #next-steps ul {
   list-style: none;
   padding: 0;
@@ -153,6 +161,7 @@
   }
 }
 
+/* Ruang jarak vertikal antar bagian */
 #spacer {
   height: 88px;
   border-top: 1px solid var(--border);
@@ -161,6 +170,7 @@
   }
 }
 
+/* Dekorasi tanda panah/segitiga kecil di sisi kiri dan kanan */
 .ticks {
   position: relative;
   width: 100%;
