@@ -17,6 +17,7 @@ import {
   ANSWER_LENGTH,
 } from "../lib/monsakunApi";
 
+// Palet warna aksen garis kiri pada setiap kartu kalimat
 const CARD_BAR_COLORS = [
   "bg-[#4ADE80]",
   "bg-[#FACC15]",
@@ -29,14 +30,18 @@ const CARD_BAR_COLORS = [
 ];
 
 export default function GamePlay({ sessionMeta, studentName, onExit }) {
+  // Data sesi aktif dari penyimpanan lokal
   const [session] = useState(() => loadSession());
+  // Daftar soal, indeks soal aktif, kartu teracak, dan 3 slot jawaban
   const [questions, setQuestions] = useState(null);
   const [soalIndex, setSoalIndex] = useState(0);
   const [shuffledCards, setShuffledCards] = useState([]);
   const [slots, setSlots] = useState([null, null, null]);
+  // Status interaksi dan umpan balik jawaban
   const [status, setStatus] = useState("idle"); // "idle" | "incomplete" | "submitting" | "wrong" | "correct"
   const [feedbackMsg, setFeedbackMsg] = useState("");
   const [loadError, setLoadError] = useState("");
+  // Pewaktu hitung mundur, ringkasan skor akhir, dan pesan akhir sesi
   const [timeLeft, setTimeLeft] = useState(() =>
     session?.expires_at ? secondsUntil(session.expires_at) : 0
   );
@@ -46,7 +51,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
   const totalSoal = questions?.length || 0;
   const currentSoal = questions?.[soalIndex];
 
-  // Muat soal dari server, lewati soal yang sudah dijawab jika refresh
+  // Muat soal dari server, lewati soal yang sudah dijawab jika halaman di-refresh
   useEffect(() => {
     if (!session) {
       setSessionEndedMsg(
@@ -74,7 +79,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     };
   }, [session?.package_id]);
 
-  // Hitung mundur sisa masa sesi (tampilan saja)
+  // Hitung mundur sisa waktu sesi setiap detik (hanya untuk tampilan UI)
   useEffect(() => {
     if (!session?.expires_at || serverSummary || sessionEndedMsg) return;
     const timer = setInterval(() => {
@@ -83,7 +88,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     return () => clearInterval(timer);
   }, [session?.expires_at, serverSummary, sessionEndedMsg]);
 
-  // Acak tampilan kartu tiap ganti soal (card_number asli tetap dipertahankan)
+  // Acak urutan kartu kalimat (Fisher-Yates) tiap berganti soal; card_number asli tetap dipertahankan
   useEffect(() => {
     if (!currentSoal) return;
 
@@ -109,9 +114,11 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     setFeedbackMsg("");
   }, [soalIndex, currentSoal]);
 
+  // Kunci interaksi saat sedang mengirim jawaban atau setelah hasil ditampilkan
   const isLocked =
     status === "submitting" || status === "correct" || status === "wrong";
 
+  // Helper untuk mengenali apakah sesi sudah ditutup/habis dari server
   const isEndedByServer = (e) =>
     e instanceof ApiError &&
     (e.status === 410 ||
@@ -121,6 +128,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
   const getCardByNumber = (cardNum) =>
     shuffledCards.find((c) => c.cardNumber === cardNum);
 
+  // Memasukkan kartu ke slot target (menghapus posisi lama jika kartu sudah terpasang)
   const placeCardInSlot = (cardNum, targetSlotIdx) => {
     if (isLocked) return;
     setSlots((prev) => {
@@ -133,6 +141,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     if (status !== "idle") setStatus("idle");
   };
 
+  // Handler drag-and-drop untuk desktop
   const handleDragStart = (e, cardNum) => {
     if (isLocked) return;
     e.dataTransfer.setData("text/plain", String(cardNum));
@@ -146,6 +155,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     placeCardInSlot(cardNum, targetSlotIdx);
   };
 
+  // Handler klik/ketuk kartu agar tetap nyaman di perangkat layar sentuh (HP)
   const handleCardClick = (cardNum) => {
     if (isLocked || slots.includes(cardNum)) return;
     const firstEmpty = slots.findIndex((s) => s === null);
@@ -154,6 +164,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     }
   };
 
+  // Melepas kartu dari slot kembali ke pilihan
   const handleRemoveFromSlot = (slotIdx) => {
     if (isLocked) return;
     setSlots((prev) => {
@@ -164,6 +175,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     if (status !== "idle") setStatus("idle");
   };
 
+  // Mengirim urutan 3 kartu ke server untuk diperiksa
   const handleCheckAnswer = async () => {
     if (slots.includes(null) || slots.length !== ANSWER_LENGTH) {
       setStatus("incomplete");
@@ -202,7 +214,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
         return;
       }
       if (err instanceof ApiError && err.status === 409) {
-        // Soal ini sudah dijawab -> lanjut
+        // Soal ini sudah dijawab sebelumnya -> langsung lanjut ke soal berikutnya
         setSoalIndex((prev) => prev + 1);
         return;
       }
@@ -211,6 +223,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     }
   };
 
+  // Berpindah ke soal selanjutnya atau mengakhiri sesi jika sudah di soal terakhir
   const handleNext = () => {
     if (soalIndex + 1 < totalSoal) {
       setSoalIndex((prev) => prev + 1);
@@ -219,6 +232,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
     }
   };
 
+  // Mengakhiri sesi dan mengambil ringkasan skor akhir dari server
   const handleFinishNow = async () => {
     if (serverSummary || sessionEndedMsg) {
       onExit();
@@ -238,6 +252,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
 
   const progressPercent =
     totalSoal > 0 ? Math.round(((soalIndex + 1) / totalSoal) * 100) : 0;
+  // Padding kartu sedikit dipadatkan jika jumlah kartu >= 7 (Level 3)
   const isDenseList = shuffledCards.length >= 7;
   const showNextButton = status === "correct" || status === "wrong";
 
@@ -249,6 +264,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
       }}
     >
       <div className="min-h-screen bg-slate-900/45 backdrop-blur-xs pb-12">
+        {/* Header berisi logo, indikator progres & waktu, serta tombol keluar/selesai */}
         <header className="bg-white rounded-b-3xl shadow-lg px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl sm:text-3xl font-black tracking-wide select-none">
             <span className="text-[#1E293B]">MON</span>
@@ -282,6 +298,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
         </header>
 
         <main className="max-w-6xl mx-auto px-4 sm:px-6 mt-6">
+          {/* Tampilan kondisional: sesi berakhir / hasil akhir / error / loading / area bermain */}
           {sessionEndedMsg ? (
             <div className="max-w-lg mx-auto bg-white rounded-[2rem] shadow-2xl p-8 text-center mt-8">
               <h2 className="text-2xl font-extrabold text-slate-800 mb-2">
@@ -298,6 +315,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
               </button>
             </div>
           ) : serverSummary ? (
+            /* Kartu ringkasan skor akhir setelah seluruh soal selesai */
             <div className="max-w-lg mx-auto bg-white rounded-[2rem] shadow-2xl p-8 sm:p-10 text-center mt-8 border-b-8 border-slate-200">
               <div className="w-20 h-20 rounded-full bg-[#FACC15]/25 text-amber-500 flex items-center justify-center mx-auto mb-4">
                 <Trophy className="w-11 h-11 fill-[#FACC15] text-amber-500" />
@@ -360,6 +378,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
             </div>
           ) : (
             <>
+              {/* Banner rumus / target soal cerita */}
               <div className="bg-[#3B82F6] text-white rounded-2xl shadow-lg py-4 px-6 flex flex-wrap items-center justify-center gap-3 mb-6">
                 <span className="text-lg sm:text-2xl font-extrabold text-center">
                   Susun 3 kartu menjadi soal cerita untuk:
@@ -369,12 +388,14 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
                 </span>
               </div>
 
+              {/* Area kerja dua kolom: slot jawaban (kiri) & pilihan kartu kalimat (kanan) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                 <section className="bg-white rounded-3xl shadow-xl p-6 sm:p-7">
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 text-center mb-5">
                     Taruh kartu jawaban disini!
                   </h2>
 
+                  {/* 3 slot penyusunan kartu jawaban */}
                   <div className="space-y-3.5 mb-6">
                     {[0, 1, 2].map((slotIdx) => {
                       const assignedNum = slots[slotIdx];
@@ -419,6 +440,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
                     })}
                   </div>
 
+                  {/* Banner umpan balik status jawaban */}
                   {status === "incomplete" && (
                     <div className="mb-4 bg-amber-50 border border-amber-300 text-amber-800 text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl text-center">
                       {feedbackMsg}
@@ -439,6 +461,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
                     </div>
                   )}
 
+                  {/* Tombol aksi utama: periksa jawaban atau lanjut ke soal berikutnya */}
                   {showNextButton ? (
                     <button
                       onClick={handleNext}
@@ -463,6 +486,7 @@ export default function GamePlay({ sessionMeta, studentName, onExit }) {
                   )}
                 </section>
 
+                {/* Daftar pilihan kartu kalimat yang sudah diacak */}
                 <section className="bg-[#F8FAFC]/95 rounded-3xl shadow-xl p-6 sm:p-7">
                   <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 text-center mb-1">
                     Pilihan kartu kalimat ({shuffledCards.length} kartu)

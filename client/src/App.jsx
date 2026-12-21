@@ -14,6 +14,7 @@ import {
 } from "./lib/monsakunApi";
 
 export default function App() {
+  // State pengguna aktif (guru/siswa), pengecekan sesi awal, dan navigasi halaman
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [activeSession, setActiveSession] = useState(null);
@@ -21,7 +22,7 @@ export default function App() {
   const [editingPackageId, setEditingPackageId] = useState(null);
 
   useEffect(() => {
-    // Memanaskan serverless backend Vercel saat aplikasi dibuka
+    // Memanaskan serverless backend Vercel saat aplikasi pertama kali dibuka
     getHealth().catch(() => {});
 
     // Pulihkan sesi guru jika token masih tersimpan dan valid
@@ -36,13 +37,14 @@ export default function App() {
           });
         })
         .catch(() => {
+          // Bersihkan token jika sesi guru sudah kedaluwarsa/tidak valid
           logout();
         })
         .finally(() => setCheckingAuth(false));
       return;
     }
 
-    // Pulihkan sesi bermain siswa jika refresh di tab yang sama
+    // Pulihkan sesi bermain siswa jika halaman di-refresh di tab yang sama
     const saved = loadSession();
     if (saved?.session_id && saved?.session_token) {
       setUser({
@@ -61,6 +63,7 @@ export default function App() {
     setCheckingAuth(false);
   }, []);
 
+  // Logout guru sekaligus mereset state editor dan pengguna
   const handleLogoutTeacher = () => {
     logout();
     setEditingPackageId(null);
@@ -69,12 +72,14 @@ export default function App() {
     setUser(null);
   };
 
+  // Logout siswa sekaligus menghapus sesi bermain lokal
   const handleLogoutStudent = () => {
     clearSession();
     setActiveSession(null);
     setUser(null);
   };
 
+  // Tampilan loading sementara saat memvalidasi sesi awal
   if (checkingAuth) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white font-extrabold text-lg">
@@ -83,6 +88,7 @@ export default function App() {
     );
   }
 
+  // Jika belum ada pengguna masuk, tampilkan halaman pilih peran & login
   if (!user) {
     return (
       <LoginView
@@ -101,6 +107,7 @@ export default function App() {
     );
   }
 
+  // Jika siswa sedang memiliki sesi permainan aktif, tampilkan halaman bermain
   if (activeSession) {
     return (
       <GamePlay
@@ -111,6 +118,7 @@ export default function App() {
     );
   }
 
+  // Navigasi khusus peran guru: editor paket soal atau beranda daftar paket
   if (user.role === "guru") {
     if (isEditingGuru) {
       return (
@@ -146,6 +154,7 @@ export default function App() {
     );
   }
 
+  // Tampilan default untuk peran siswa: beranda pemilihan paket soal
   return (
     <StudentHome
       studentName={user.nama}

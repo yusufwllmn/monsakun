@@ -7,6 +7,7 @@ export default function Leaderboard({
   onSelectPackage = null,
   loading = false,
 }) {
+  // Normalisasi field dari API dan batasi tampilan hanya 5 peringkat teratas
   const normalized = data
     .map((item, idx) => ({
       id: `${item.rank || idx + 1}-${item.student_name || "siswa"}-${idx}`,
@@ -20,10 +21,12 @@ export default function Leaderboard({
 
   return (
     <aside className="bg-white rounded-3xl p-5 shadow-xl">
+      {/* Header panel leaderboard */}
       <div className="bg-[#3B82F6] text-white font-black text-xl text-center py-2.5 px-4 rounded-full shadow-[0_4px_0_#1D4ED8] mb-3">
         Leaderboard
       </div>
 
+      {/* Dropdown filter paket soal (ditampilkan jika handler dan daftar paket tersedia) */}
       {onSelectPackage && packages.length > 0 && (
         <select
           value={selectedPackageId}
@@ -38,6 +41,7 @@ export default function Leaderboard({
         </select>
       )}
 
+      {/* Tampilan status: loading, kosong, atau daftar 5 besar */}
       {loading ? (
         <p className="text-xs font-bold text-slate-400 text-center py-6">
           Memuat peringkat...
@@ -49,6 +53,7 @@ export default function Leaderboard({
       ) : (
         <ul className="space-y-2.5">
           {normalized.map((item) => {
+            // Penentuan warna lencana berdasarkan peringkat 1, 2, 3, dst.
             const badgeStyle =
               item.rank === 1
                 ? "bg-[#FACC15] text-slate-900"

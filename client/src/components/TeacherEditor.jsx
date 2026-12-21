@@ -9,12 +9,14 @@ import {
   ApiError,
 } from "../lib/monsakunApi";
 
+// Menentukan jumlah kartu pengecoh dinamis berdasarkan level kesulitan
 const getDistractorCount = (lvl) => {
-  if (lvl === 1) return 2; // Total 5 kartu
-  if (lvl === 2) return 3; // Total 6 kartu
+  if (lvl === 1) return 2; // Level 1 -> Total 5 kartu
+  if (lvl === 2) return 3; // Level 2 -> Total 6 kartu
   return 5; // Level 3 -> Total 8 kartu
 };
 
+// Factory untuk membuat template objek soal kosong baru
 const createEmptySoal = () => ({
   localKey: `new-${Date.now()}-${Math.random()}`,
   serverId: null,
@@ -33,8 +35,10 @@ export default function TeacherEditor({
   onCancel,
   onAuthError,
 }) {
+  // Jika packageId tersedia, komponen berjalan dalam mode Edit
   const isEditMode = Boolean(packageId);
 
+  // State metadata paket dan daftar soal
   const [judul, setJudul] = useState("");
   const [level, setLevel] = useState(1);
   const [grade, setGrade] = useState(4);
@@ -48,6 +52,7 @@ export default function TeacherEditor({
   const requiredDistractors = getDistractorCount(level);
   const totalCardsForLevel = 3 + requiredDistractors;
 
+  // Pada mode edit, ambil detail paket dan soal yang sudah ada dari server
   useEffect(() => {
     if (!packageId) return;
 
@@ -65,6 +70,7 @@ export default function TeacherEditor({
         setDeskripsi(pkg.description || "");
         setHasExistingQuestions(qs.length > 0);
 
+        // Petakan data soal server ke format state form editor
         if (qs.length > 0) {
           setSoalList(
             qs.map((q) => {
@@ -114,6 +120,7 @@ export default function TeacherEditor({
     };
   }, [packageId, onAuthError]);
 
+  // Ubah nilai field umum pada salah satu soal (rumus, kalimat1/2/3)
   const handleSoalChange = (index, field, value) => {
     setSoalList((prev) => {
       const updated = [...prev];
@@ -122,6 +129,7 @@ export default function TeacherEditor({
     });
   };
 
+  // Ubah teks kartu pengecoh tertentu pada soal tertentu
   const handlePengecohChange = (soalIndex, pengecohIndex, value) => {
     setSoalList((prev) => {
       const updated = [...prev];
@@ -136,11 +144,13 @@ export default function TeacherEditor({
     setSoalList((prev) => [...prev, createEmptySoal()]);
   };
 
+  // Hapus hanya diperbolehkan untuk soal baru (belum tersimpan di server) dan minimal tersisa 1 soal
   const handleRemoveSoal = (index) => {
     if (soalList.length === 1 || soalList[index].serverId) return;
     setSoalList((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  // Validasi dan simpan perubahan paket serta soal ke server
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -150,6 +160,7 @@ export default function TeacherEditor({
       return;
     }
 
+    // Validasi setiap soal sesuai jumlah pengecoh yang disyaratkan level
     for (let i = 0; i < soalList.length; i++) {
       const s = soalList[i];
       if (!s.rumus.trim()) {
@@ -174,6 +185,7 @@ export default function TeacherEditor({
       }
     }
 
+    // Konversi objek soal editor ke format payload REST API
     const toQuestionPayload = (s) => ({
       soal_cerita: s.rumus.trim(),
       cards: [
@@ -204,9 +216,10 @@ export default function TeacherEditor({
           await adminAddQuestions(newPkgId, payloads.slice(i, i + 5));
         }
 
-        // Terbitkan paket agar langsung terlihat siswa
+        // Terbitkan paket agar langsung terlihat oleh siswa
         await adminUpdatePackage(newPkgId, { is_active: true });
       } else {
+        // Perbarui metadata paket; level dan kelas dikunci jika sudah ada soal
         await adminUpdatePackage(packageId, {
           title: judul.trim(),
           description: deskripsi.trim(),
@@ -218,6 +231,7 @@ export default function TeacherEditor({
         const existing = soalList.filter((s) => s.serverId);
         const added = soalList.filter((s) => !s.serverId).map(toQuestionPayload);
 
+        // Perbarui soal lama (soal terkunci hanya boleh mengubah rumus target)
         for (const s of existing) {
           const changes = s.isLocked
             ? { soal_cerita: s.rumus.trim() }
@@ -225,6 +239,7 @@ export default function TeacherEditor({
           await adminUpdateQuestion(s.serverId, changes);
         }
 
+        // Kirim soal tambahan baru per batch maksimal 5 soal
         for (let i = 0; i < added.length; i += 5) {
           await adminAddQuestions(packageId, added.slice(i, i + 5));
         }
@@ -250,6 +265,7 @@ export default function TeacherEditor({
       }}
     >
       <div className="min-h-screen bg-slate-900/45 backdrop-blur-xs pb-12">
+        {/* Header halaman editor dengan tombol kembali */}
         <header className="bg-white rounded-b-3xl shadow-lg px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4 sm:gap-8">
             <h1 className="text-2xl sm:text-3xl font-black tracking-wide select-none">
@@ -281,6 +297,7 @@ export default function TeacherEditor({
               onSubmit={handleSubmit}
               className="bg-white rounded-[2rem] shadow-2xl p-6 sm:p-8 space-y-5"
             >
+              {/* Judul editor dan info komposisi kartu sesuai level */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-800">
                   {isEditMode ? "Edit Paket Soal" : "Editor Paket Soal"}
@@ -291,6 +308,7 @@ export default function TeacherEditor({
                 </span>
               </div>
 
+              {/* Metadata paket: Judul, Level kesulitan, dan Target Kelas */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
                 <div className="lg:col-span-5">
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -371,6 +389,7 @@ export default function TeacherEditor({
                 />
               </div>
 
+              {/* Daftar blok input soal (rumus target, 3 kartu benar, dan kartu pengecoh dinamis) */}
               <div className="space-y-4 pt-1">
                 {soalList.map((soal, index) => (
                   <div
@@ -422,6 +441,7 @@ export default function TeacherEditor({
                       </p>
                     )}
 
+                    {/* Input 3 kalimat langkah penyelesaian yang benar */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="border border-slate-200 rounded-xl px-3.5 py-2 flex items-center gap-2">
                         <span className="text-xs font-extrabold text-slate-500">
@@ -472,6 +492,7 @@ export default function TeacherEditor({
                       />
                     </div>
 
+                    {/* Input kartu pengecoh sesuai jumlah dinamis per level */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {Array.from({ length: requiredDistractors }).map(
                         (_, pIdx) => (
@@ -506,6 +527,7 @@ export default function TeacherEditor({
                 </p>
               )}
 
+              {/* Tombol tambah soal baru dan tombol simpan/terbitkan */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <button
                   type="button"
